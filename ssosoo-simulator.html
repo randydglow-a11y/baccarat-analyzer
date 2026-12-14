@@ -1,0 +1,35 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SSOSOO Flat-Bet Research</title><style>body{margin:0;background:#0b1424;color:#f4f7ff;font:15px system-ui}main{max-width:900px;margin:auto;padding:16px}a{color:#91d2ff}section{background:#17263c;border:1px solid #344861;border-radius:14px;padding:16px;margin:14px 0}input,button{font:inherit;padding:10px;border-radius:9px;border:1px solid #6b8bab;background:#0b1424;color:white}button{background:#2579aa}table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:9px;border-bottom:1px solid #344861;text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left} .scroll{overflow:auto}p{line-height:1.5}small{color:#b8c9de}</style></head><body><main><a href="./strategy-library.html">← Strategy Library</a><h1>SSOSOO — Flat-Bet Research</h1><p>Observe the first non-tie hand. Same means follow the last non-tie result; Opposite means reverse it. Win: stay. Loss: advance through S S O S O O, then wrap. Ties push. Reset at each shoe. All four strategies observe the same first result and use identical eight-deck shoes and one-unit stakes. Banker wins pay 0.95 units. No progressions or stop rules.</p><section><label>Shoes <input id="count" type="number" min="1" max="50000" value="15000"></label> <button id="run">Run simulation</button><p id="status" role="status">Ready.</p><small>Historical and simulated patterns do not predict future hands or eliminate the house edge. Shoe generation uses the existing simulator's shuffle and drawing rules, without a burn-card simulation.</small></section><section><h2>Comparison</h2><div class="scroll"><table><thead><tr><th>Strategy</th><th>Wins</th><th>Losses</th><th>Ties</th><th>Win %</th><th>Net units</th><th>Max drawdown</th><th>Longest W</th><th>Longest L</th></tr></thead><tbody id="comparison"></tbody></table></div></section><section><h2>SSOSOO positions</h2><div class="scroll"><table><thead><tr><th>Position</th><th>Wins</th><th>Losses</th><th>Ties</th><th>Win %</th></tr></thead><tbody id="positions"></tbody></table></div><p id="cycles"></p></section><section><h2>SSOSOO losing streak frequency</h2><table><thead><tr><th>Streak length</th><th>Occurrences</th></tr></thead><tbody id="streaks"></tbody></table><small>Counts completed runs and shoe-ending runs; ties do not interrupt runs. Streaks reset between shoes.</small></section></main><script>function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function shoe(){let cards=[];for(let d=0;d<8;d++)for(let v=1;v<=13;v++)for(let s=0;s<4;s++)cards.push(Math.min(v,10)%10);shuffle(cards);const out=[];const take=()=>cards.pop();while(cards.length>=14){let p=[take(),take()],b=[take(),take()];let pt=(p[0]+p[1])%10,bt=(b[0]+b[1])%10;if(pt<8&&bt<8){let third=null;if(pt<=5){third=take();pt=(pt+third)%10}if(third===null){if(bt<=5)bt=(bt+take())%10}else{const draw=bt<=2||(bt===3&&third!==8)||(bt===4&&third>=2&&third<=7)||(bt===5&&third>=4&&third<=7)||(bt===6&&(third===6||third===7));if(draw)bt=(bt+take())%10}}out.push(pt===bt?'T':pt>bt?'P':'B')}return out}
+
+function evaluate(count){
+ const pattern='SSOSOO', names=['SSOSOO','Always Same','Always Opposite','Always Banker'];
+ const stats=names.map(name=>({name,w:0,l:0,t:0,net:0,peak:0,dd:0,maxW:0,maxL:0,hist:Array(11).fill(0),positions:Array.from({length:6},()=>({w:0,l:0,t:0})),cycles:0,positive:0}));
+ for(let i=0;i<count;i++){
+  const outcomes=shoe();let last=null;
+  const states=names.map(()=>({pos:0,w:0,l:0,start:0}));
+  states.forEach((x,j)=>x.start=stats[j].net);
+  for(const outcome of outcomes){
+   if(last!==null){stats.forEach((s,j)=>{
+    const x=states[j], pos=x.pos, same=j===0?pattern[pos]==='S':j===1;
+    const bet=j===3?'B':same?last:last==='B'?'P':'B';
+    const p=s.positions[pos];
+    if(outcome==='T'){s.t++;if(j===0)p.t++;return;}
+    if(bet===outcome){s.w++;if(j===0)p.w++;s.net+=bet==='B'?0.95:1;
+      if(x.l)s.hist[Math.min(10,x.l)]++;x.l=0;x.w++;s.maxW=Math.max(s.maxW,x.w);
+    }else{s.l++;if(j===0)p.l++;s.net--;x.w=0;x.l++;s.maxL=Math.max(s.maxL,x.l);
+      if(j===0){x.pos=(pos+1)%6;if(x.pos===0)s.cycles++;}
+    }
+    s.peak=Math.max(s.peak,s.net);s.dd=Math.max(s.dd,s.peak-s.net);
+   });}
+   if(outcome!=='T')last=outcome;
+  }
+  stats.forEach((s,j)=>{const x=states[j];if(x.l)s.hist[Math.min(10,x.l)]++;if(s.net-x.start>1e-8)s.positive++;});
+ }
+ return stats;
+}
+
+const $=id=>document.getElementById(id),pct=(w,l)=>w+l?(100*w/(w+l)).toFixed(3)+'%':'—',num=x=>x.toLocaleString(),units=x=>x.toFixed(2);
+function row(id,values){const tr=document.createElement('tr');values.forEach(v=>{const td=document.createElement('td');td.textContent=v;tr.append(td)});$(id).append(tr)}
+function render(s,count){['comparison','positions','streaks'].forEach(id=>$(id).replaceChildren());s.forEach(x=>row('comparison',[x.name,num(x.w),num(x.l),num(x.t),pct(x.w,x.l),units(x.net),units(x.dd),x.maxW,x.maxL]));s[0].positions.forEach((x,i)=>row('positions',[(i+1)+' — '+'SSOSOO'[i],num(x.w),num(x.l),num(x.t),pct(x.w,x.l)]));for(let i=1;i<=10;i++)row('streaks',[i===10?'10+':i,num(s[0].hist[i])]);$('cycles').textContent='Completed cycles: '+num(s[0].cycles);$('status').textContent='Completed '+num(count)+' shoes.'}
+$('run').onclick=()=>{const count=Number($('count').value);if(!Number.isInteger(count)||count<1||count>50000){$('status').textContent='Enter 1–50,000 shoes.';return;}$('run').disabled=true;$('status').textContent='Running simulation…';setTimeout(()=>{try{render(evaluate(count),count)}catch(e){$('status').textContent='Error: '+e.message}finally{$('run').disabled=false}},30)};
+</script></body></html>
